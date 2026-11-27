@@ -36,13 +36,39 @@ function showCalc(){const values=[...document.querySelectorAll('.fin')].map(x=>x
 function launch(){const d=p().decision;return '<section class="card"><h2>Commercial Launch</h2><p class="muted">อนุมัติครบ 6 ขั้นและปิดรายการตรวจสอบก่อนตัดสิน Go</p>'+checks.map((x,i)=>'<label><input type="checkbox" data-check="'+i+'" '+(p().checks[i]?'checked':'')+' '+(d||p().stages[3].status!=='Approved'?'disabled':'')+'> '+x+'</label>').join('')+(p().stages[3].status!=='Approved'?'<p class="notice">ต้องอนุมัติ Regulatory & Quality ก่อนปิดรายการ</p>':'')+'<div class="chips">'+button('go','อนุมัติ Go',true,!ready()||!!d)+button('nogo','บันทึก No-go',false,!ready()||!!d)+'</div>'+(d==='Go'?'<hr><form id="launchForm"><label>วันเปิดขายจริง <input name="date" type="date" required value="'+esc(p().date)+'" '+(p().date?'disabled':'')+'></label><label>หลักฐานการเปิดขาย <input name="proof" required maxlength="200" value="'+esc(p().proof)+'" '+(p().date?'disabled':'')+'></label>'+(p().date?'':'<button class="btn primary">บันทึกการเปิดขาย</button>')+'</form>':'')+'</section>';}
 function versions(x){return (x.archive||[]).map(a=>'<details><summary>v'+a.v+' · '+esc(a.status)+'</summary><pre>'+esc(a.note)+'</pre><p>หลักฐาน '+esc(a.source)+'</p></details>').join('');}
 function detail(){const x=s(), meta=stages[step], editable=x.status==='Draft'&&!p().decision, waiting=x.status==='In Review', prior=p().stages.slice(0,step).every(t=>t.status==='Approved');return '<section class="card"><div class="row"><h2>'+meta[0]+'</h2><span class="pill">v'+x.v+' · '+x.status+'</span></div><p class="muted">'+meta[1]+'</p><label>รายละเอียดผลลัพธ์<textarea id="note" maxlength="3000" '+(editable?'':'disabled')+'>'+esc(x.note)+'</textarea></label><label>ลิงก์หรือรหัสหลักฐาน <input id="source" maxlength="300" value="'+esc(x.source)+'" '+(editable?'':'disabled')+'></label>'+(step===4?finance():'')+'<hr><p>ผู้อนุมัติ '+meta[2].map(role=>esc(role)+(x.votes.includes(role)?' ✓':'')).join(' · ')+'</p>'+(editable&&!prior?'<p class="notice">บันทึกร่างได้และส่งอนุมัติเมื่อขั้นก่อนหน้าผ่านครบ</p>':'')+(waiting?'<label>จำลองบทบาทผู้ตัดสิน <select id="role">'+meta[2].filter(r=>!x.votes.includes(r)).map(r=>'<option>'+esc(r)+'</option>').join('')+'</select></label>':'')+'<div class="chips">'+(editable?button('save','บันทึกร่าง')+button('submit','ส่งอนุมัติ',true,!prior):'')+(waiting?button('approve','อนุมัติในบทบาทนี้',true)+button('changes','ขอแก้ไข'):'')+(!p().decision&&['Approved','Changes Requested','Needs Re-review'].includes(x.status)?button('revision','สร้างเวอร์ชันใหม่'):'')+'</div>'+versions(x)+'</section>';}
+const filePanel=()=>'<section class="card"><h3>ไฟล์ข้อมูล</h3><p class="muted">แนบ CSV, TSV, JSON, TXT หรือ Markdown เพื่ออ่านตัวอย่างเนื้อหา PDF, Excel, Word และรูปภาพใช้ตรวจชื่อและขนาดไฟล์</p><label>เลือกไฟล์ประจำขั้น<input id="stepFiles" type="file" multiple accept=".csv,.tsv,.json,.txt,.md,.pdf,.xlsx,.docx,image/*"></label><button class="btn primary" type="button" id="processFiles">ประมวลผลไฟล์</button><div id="fileResult" aria-live="polite"></div></section>';
+function drawFiles(){
+ const report=p().reports?.[step];
+ $('fileResult').innerHTML=report?'<p>ประมวลผล '+report.length+' ไฟล์</p>'+report.map(f=>'<details><summary>'+esc(f.name)+' · '+esc(f.status)+'</summary>'+(f.preview?'<pre>'+esc(f.preview)+'</pre>':'')+'</details>').join(''):'';
+}
+async function inspectFile(file){
+ if(file.size>5*1024*1024)return {name:file.name,status:'เกิน 5 MB'};
+ const ext=file.name.split('.').pop().toLowerCase();
+ if(!['csv','tsv','json','txt','md'].includes(ext))return {name:file.name,status:'ตรวจข้อมูลไฟล์แล้ว · '+file.size.toLocaleString('th-TH')+' ไบต์'};
+ const body=await file.text();
+ if(ext==='json'){
+   try{JSON.parse(body);}catch{return {name:file.name,status:'JSON ไม่ถูกต้อง'};}
+ }
+ return {name:file.name,status:body.trim()?'อ่านข้อมูลแล้ว · '+body.split(/\r?\n/).length+' บรรทัด':'ไฟล์ว่าง',preview:body.slice(0,650)};
+}
+document.addEventListener('click',async e=>{
+ if(e.target.id!=='processFiles')return;
+ const files=[...$('stepFiles').files];
+ if(!files.length){$('fileResult').textContent='เลือกอย่างน้อย 1 ไฟล์ก่อนประมวลผล';return;}
+ const current=p(), currentStep=step, button=e.target, panel=$('fileResult');
+ button.disabled=true;panel.textContent='กำลังประมวลผล…';
+ const results=await Promise.all(files.map(f=>inspectFile(f).catch(()=>({name:f.name,status:'อ่านไฟล์ไม่สำเร็จ'}))));
+ (current.reports??={})[currentStep]=results;
+ try{localStorage.setItem(key,JSON.stringify(projects));}catch{}
+ if(p()===current&&step===currentStep&&button.isConnected){button.disabled=false;drawFiles();}
+});
 function render(){
  const count=p().stages.filter(x=>x.status==='Approved').length;
  $('projects').innerHTML=projects.map((x,i)=>'<option value="'+i+'" '+(i===index?'selected':'')+'>'+esc(x.title)+'</option>').join('');
  const status=p().date?'Launched':p().decision==='No-go'?'Closed (No-go)':p().decision==='Go'?'Go approved':ready()?'Ready to Launch':'Active';
  $('hero').innerHTML='<div class="top"><p>ตลาด · '+esc(p().market)+'</p><span class="pill">'+status+'</span></div><h1>'+esc(p().title)+'</h1><p class="metric">อนุมัติแล้ว '+count+' / 6 ขั้น</p><div class="bar" role="progressbar" aria-label="ขั้นที่อนุมัติ" aria-valuemin="0" aria-valuemax="6" aria-valuenow="'+count+'"><span style="width:'+count/6*100+'%"></span></div>';
  $('steps').innerHTML='<h3>ขั้นตอนโครงการ</h3>'+stages.map((x,i)=>'<button class="step" data-step="'+i+'" aria-current="'+(step===i)+'">'+(i+1)+'. '+x[0]+'<small>'+p().stages[i].status+'</small></button>').join('')+'<button class="step" data-step="6" aria-current="'+(step===6)+'">Commercial Launch</button>';
- $('detail').innerHTML=step===6?launch():detail();
+ $('detail').innerHTML=(step===6?launch():detail())+filePanel();drawFiles();
  $('history').innerHTML='<h3>กิจกรรมล่าสุด</h3>'+(p().history.length?'<ul>'+p().history.slice(0,6).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<p class="muted">ยังไม่มีกิจกรรมในรอบทดลอง</p>');
  if(step===4)showCalc();
 }
