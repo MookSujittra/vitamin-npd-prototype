@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vitamin NPD · Prototype</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f5;color:#172c26;font:16px/1.55 "Segoe UI",Tahoma,sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{cursor:default;opacity:.48}header{background:#102c23;color:#fff;padding:16px max(5vw,20px);display:flex;gap:18px;align-items:center;justify-content:space-between}header strong{letter-spacing:.04em}header span{color:#bbd6c7}main{max-width:1280px;padding:28px 24px 45px;margin:auto}.toolbar,.row,.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.hero{background:#144734;color:white;border-radius:20px;padding:28px;margin:18px 0}.hero p{color:#c6dfd2;margin:0}.hero h1{margin:3px 0 10px;font-size:clamp(26px,4vw,46px);line-height:1.2}.hero .metric{font-size:24px}.bar{background:#366351;height:8px;border-radius:8px;margin-top:18px;overflow:hidden}.bar span{display:block;background:#9ae4ac;height:100%}.grid{display:grid;grid-template-columns:minmax(240px, .8fr) minmax(0,2fr);gap:18px}.card{background:white;border:1px solid #dce6e0;border-radius:16px;padding:20px;margin-bottom:14px}.card h2,.card h3{margin:0 0 10px}.muted,small{color:#486458}.step{color:#183a2e;display:block;width:100%;text-align:left;border:1px solid transparent;background:white;border-radius:10px;padding:10px;margin:3px 0}.step[aria-current=true]{border-color:#80b397;background:#e8f5ed}.step small{display:block}.pill{display:inline-block;border-radius:30px;padding:4px 11px;background:#e6f2e9;color:#18583a;font-size:.88rem}.hold{background:#fff0d4;color:#714500}.btn{border:1px solid #a5bdb0;border-radius:9px;padding:8px 13px;background:#fff;color:#164331}.primary{background:#11613e;color:white;border-color:#11613e}label{display:block;margin:10px 0}input,select,textarea{border:1px solid #a5bdb0;border-radius:8px;background:white;color:#183a2e;padding:7px 10px;max-width:100%}textarea{display:block;width:100%;min-height:90px}.chips{display:flex;gap:8px;flex-wrap:wrap}.notice{padding:8px 12px;background:#fff4db;border-radius:8px}.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}.calc input{width:100%}dialog{border:1px solid #adc9ba;border-radius:14px;width:min(480px,92vw);padding:22px}dialog::backdrop{background:#122d24aa}#msg:empty{display:none}#msg{margin-top:12px}hr{border:0;border-top:1px solid #e3ebe6;margin:16px 0}a{color:#11613e}pre{white-space:pre-wrap}@media(max-width:720px){.grid{grid-template-columns:1fr}main{padding:15px}.hero{padding:20px}}
+</style>
+<header><strong>INNT &nbsp; / &nbsp; PRODUCT DEVELOPMENT</strong><span>ต้นแบบ · ข้อมูลสมมติ</span></header>
+<main><div class="toolbar"><label>โครงการ <select id="projects"></select></label><button class="btn primary" id="new">+ สร้างโครงการ</button></div><div id="msg" aria-live="polite" class="notice"></div><section class="hero" id="hero"></section><div class="grid"><aside><nav class="card" id="steps" aria-label="ขั้นตอนโครงการ"></nav><section class="card" id="history"></section></aside><div id="detail"></div></div></main>
+<dialog id="create"><form id="projectForm"><h2>สร้างโครงการ</h2><label>ชื่อผลิตภัณฑ์ <input name="title" required maxlength="80"></label><label>ตลาดปลายทาง <input name="market" required maxlength="40" value="ประเทศไทย"></label><div class="chips"><button class="btn primary">สร้างโครงการ</button><button type="button" class="btn" id="cancel">ยกเลิก</button></div></form></dialog>
+<script>
+const stages=[
+ ['Market & Opportunity','NPD Opportunity Report',['Business/NPD']],
+ ['Concept & Positioning','Product Concept & Formula Proposal · Concept',['Marketing','Business/NPD']],
+ ['Scientific Evidence & Formula','Product Concept & Formula Proposal · Technical',['R&D']],
+ ['Regulatory & Quality','Regulatory / Quality Checklist',['Regulatory & QA']],
+ ['Business Case','NPD Business Case',['Finance','Business/NPD']],
+ ['Go-to-Market','Go-to-Market Plan + Product Launch Roadmap',['Marketing','Sales']]
+];
+const checks=['รับรองฉลากและข้อความกล่าวอ้าง','ตรวจรายงานทดสอบและความพร้อมสินค้า','ยืนยันความพร้อมช่องทางจำหน่าย'];
+const scenarios=['Base','Upside','Downside'];
+const base=[[100,60,150000,100000],[115,58,185000,100000],[90,65,85000,100000]];
+function project(title,market,demo=false){return {title,market,stages:stages.map((_,i)=>({v:1,status:demo&&i<2?'Approved':'Draft',note:demo&&i<3?['สรุปช่องทางและกลุ่มเป้าหมายจากข้อมูลสมมติ','แนวคิดผลิตภัณฑ์สำหรับช่องทางค้าปลีก','ตัวอย่างบันทึกการทบทวนหลักฐานและข้อจำกัด OEM'][i]:'',source:demo&&i<3?'DEMO-EVIDENCE-00'+(i+1):'',votes:demo&&i<2?[...stages[i][2]]:[]})),checks:checks.map(()=>false),finance:base.map(a=>[...a]),history:[],decision:null,date:'',proof:''};}
+const key='vitamin-npd-prototype-v1';
+let projects;
+try{projects=JSON.parse(localStorage.getItem(key));}catch{}
+if(!Array.isArray(projects)||!projects.length) projects=[project('Daily Essentials · Vitamin D','ประเทศไทย',true)];
+let index=0,step=2,scenario=0;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const p=()=>projects[index], s=()=>p().stages[step];
+const ready=()=>p().stages.every(x=>x.status==='Approved')&&p().checks.every(Boolean);
+function update(message){if(message)p().history.unshift(message);try{localStorage.setItem(key,JSON.stringify(projects));}catch{}render();$('msg').textContent=message||'';}
+function button(action,label,primary=false,disabled=false){return '<button type="button" class="btn '+(primary?'primary':'')+'" data-action="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>';}
+function money(values){const [price,cost,cash,investment]=values.map(Number);return {margin:price>0?(price-cost)/price*100:null,roi:investment>0?(cash-investment)/investment*100:null};}
+function finance(){const labels=['ราคาขายสุทธิ / หน่วย','COGS / หน่วย','กระแสเงินสดสุทธิ','เงินลงทุนเริ่มต้น'];const values=p().finance[scenario];return '<hr><label>Scenario <select id="scenario">'+scenarios.map((x,i)=>'<option value="'+i+'" '+(i===scenario?'selected':'')+'>'+x+'</option>').join('')+'</select></label><div class="calc">'+labels.map((x,i)=>'<label>'+x+'<input class="fin" aria-label="'+x+'" type="number" min="'+([0,3].includes(i)?'0.01':i===1?'0':'')+'" step="0.01" value="'+esc(values[i])+'" '+(s().status==='Draft'?'':'disabled')+'></label>').join('')+'</div><div id="calc" aria-live="polite"></div>';}
+function showCalc(){const values=[...document.querySelectorAll('.fin')].map(x=>x.value);const r=money(values);const pct=v=>v===null?'—':new Intl.NumberFormat('th-TH',{maximumFractionDigits:2}).format(v)+'%';$('calc').textContent='Gross Margin '+pct(r.margin)+'  ·  ROI '+pct(r.roi);}
+function launch(){const d=p().decision;return '<section class="card"><h2>Commercial Launch</h2><p class="muted">อนุมัติครบ 6 ขั้นและปิดรายการตรวจสอบก่อนตัดสิน Go</p>'+checks.map((x,i)=>'<label><input type="checkbox" data-check="'+i+'" '+(p().checks[i]?'checked':'')+' '+(d||p().stages[3].status!=='Approved'?'disabled':'')+'> '+x+'</label>').join('')+(p().stages[3].status!=='Approved'?'<p class="notice">ต้องอนุมัติ Regulatory & Quality ก่อนปิดรายการ</p>':'')+'<div class="chips">'+button('go','อนุมัติ Go',true,!ready()||!!d)+button('nogo','บันทึก No-go',false,!ready()||!!d)+'</div>'+(d==='Go'?'<hr><form id="launchForm"><label>วันเปิดขายจริง <input name="date" type="date" required value="'+esc(p().date)+'" '+(p().date?'disabled':'')+'></label><label>หลักฐานการเปิดขาย <input name="proof" required maxlength="200" value="'+esc(p().proof)+'" '+(p().date?'disabled':'')+'></label>'+(p().date?'':'<button class="btn primary">บันทึกการเปิดขาย</button>')+'</form>':'')+'</section>';}
+function versions(x){return (x.archive||[]).map(a=>'<details><summary>v'+a.v+' · '+esc(a.status)+'</summary><pre>'+esc(a.note)+'</pre><p>หลักฐาน '+esc(a.source)+'</p></details>').join('');}
+function detail(){const x=s(), meta=stages[step], editable=x.status==='Draft'&&!p().decision, waiting=x.status==='In Review', prior=p().stages.slice(0,step).every(t=>t.status==='Approved');return '<section class="card"><div class="row"><h2>'+meta[0]+'</h2><span class="pill">v'+x.v+' · '+x.status+'</span></div><p class="muted">'+meta[1]+'</p><label>รายละเอียดผลลัพธ์<textarea id="note" maxlength="3000" '+(editable?'':'disabled')+'>'+esc(x.note)+'</textarea></label><label>ลิงก์หรือรหัสหลักฐาน <input id="source" maxlength="300" value="'+esc(x.source)+'" '+(editable?'':'disabled')+'></label>'+(step===4?finance():'')+'<hr><p>ผู้อนุมัติ '+meta[2].map(role=>esc(role)+(x.votes.includes(role)?' ✓':'')).join(' · ')+'</p>'+(editable&&!prior?'<p class="notice">บันทึกร่างได้และส่งอนุมัติเมื่อขั้นก่อนหน้าผ่านครบ</p>':'')+(waiting?'<label>จำลองบทบาทผู้ตัดสิน <select id="role">'+meta[2].filter(r=>!x.votes.includes(r)).map(r=>'<option>'+esc(r)+'</option>').join('')+'</select></label>':'')+'<div class="chips">'+(editable?button('save','บันทึกร่าง')+button('submit','ส่งอนุมัติ',true,!prior):'')+(waiting?button('approve','อนุมัติในบทบาทนี้',true)+button('changes','ขอแก้ไข'):'')+(!p().decision&&['Approved','Changes Requested','Needs Re-review'].includes(x.status)?button('revision','สร้างเวอร์ชันใหม่'):'')+'</div>'+versions(x)+'</section>';}
+function render(){
+ const count=p().stages.filter(x=>x.status==='Approved').length;
+ $('projects').innerHTML=projects.map((x,i)=>'<option value="'+i+'" '+(i===index?'selected':'')+'>'+esc(x.title)+'</option>').join('');
+ const status=p().date?'Launched':p().decision==='No-go'?'Closed (No-go)':p().decision==='Go'?'Go approved':ready()?'Ready to Launch':'Active';
+ $('hero').innerHTML='<div class="top"><p>ตลาด · '+esc(p().market)+'</p><span class="pill">'+status+'</span></div><h1>'+esc(p().title)+'</h1><p class="metric">อนุมัติแล้ว '+count+' / 6 ขั้น</p><div class="bar" role="progressbar" aria-label="ขั้นที่อนุมัติ" aria-valuemin="0" aria-valuemax="6" aria-valuenow="'+count+'"><span style="width:'+count/6*100+'%"></span></div>';
+ $('steps').innerHTML='<h3>ขั้นตอนโครงการ</h3>'+stages.map((x,i)=>'<button class="step" data-step="'+i+'" aria-current="'+(step===i)+'">'+(i+1)+'. '+x[0]+'<small>'+p().stages[i].status+'</small></button>').join('')+'<button class="step" data-step="6" aria-current="'+(step===6)+'">Commercial Launch</button>';
+ $('detail').innerHTML=step===6?launch():detail();
+ $('history').innerHTML='<h3>กิจกรรมล่าสุด</h3>'+(p().history.length?'<ul>'+p().history.slice(0,6).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<p class="muted">ยังไม่มีกิจกรรมในรอบทดลอง</p>');
+ if(step===4)showCalc();
+}
+function saveInputs(){s().note=$('note').value.trim();s().source=$('source').value.trim();}
+function financeValid(){return p().finance.every(v=>v.every(a=>String(a).trim()!==''&&Number.isFinite(Number(a)))&&Number(v[0])>0&&Number(v[1])>=0&&Number(v[3])>0);}
+$('projects').onchange=e=>{index=Number(e.target.value);step=0;update();};
+$('new').onclick=()=>$('create').showModal();
+$('cancel').onclick=()=>$('create').close();
+$('projectForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const title=f.get('title').trim(),market=f.get('market').trim();if(!title||!market)return;projects.push(project(title,market));index=projects.length-1;step=0;e.target.reset();$('create').close();update('สร้างโครงการ '+title);};
+document.onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.step!==undefined){step=Number(b.dataset.step);update();return;}
+ const a=b.dataset.action;if(!a)return;
+ if(a==='go'||a==='nogo'){if(ready()&&!p().decision){p().decision=a==='go'?'Go':'No-go';update('บันทึกคำตัดสิน '+p().decision);}return;}
+ const x=s(),name=stages[step][0];
+ if(a==='save'||a==='submit'){
+   saveInputs();
+   if(a==='save'){update('บันทึกร่าง '+name+' v'+x.v);return;}
+   if(!x.note||!x.source||(step===4&&!financeValid())){$('msg').textContent='กรอกรายละเอียด หลักฐาน และตรวจตัวเลขทั้งสาม scenario ก่อนส่งอนุมัติ';return;}
+   if(!p().stages.slice(0,step).every(t=>t.status==='Approved'))return;
+   x.status='In Review';update('ส่งอนุมัติ '+name+' v'+x.v);
+ }
+ if(a==='approve'){
+   const role=$('role').value;x.votes.push(role);
+   if(stages[step][2].every(r=>x.votes.includes(r)))x.status='Approved';
+   update(role+' อนุมัติ '+name+' v'+x.v);
+ }
+ if(a==='changes'){x.status='Changes Requested';update($('role').value+' ขอแก้ไข '+name+' v'+x.v);}
+ if(a==='revision'){
+   if(x.status==='Approved'){
+     for(const later of p().stages.slice(step+1))if(later.status==='Approved'||later.status==='In Review')later.status='Needs Re-review';
+     if(step<=3)p().checks=checks.map(()=>false);
+   }
+   (x.archive??=[]).push({v:x.v,status:x.status,note:x.note,source:x.source,votes:[...x.votes],finance:step===4?p().finance.map(a=>[...a]):null});x.v++;x.votes=[];x.status='Draft';update('เปิดร่างเวอร์ชัน '+x.v+' · '+name);
+ }
+};
+$('detail').addEventListener('change',e=>{
+ if(e.target.id==='scenario'){saveInputs();scenario=Number(e.target.value);update();}
+ if(e.target.dataset.check!==undefined){p().checks[Number(e.target.dataset.check)]=e.target.checked;update((e.target.checked?'ปิดรายการ ':'เปิดรายการ ')+checks[Number(e.target.dataset.check)]);}
+});
+$('detail').addEventListener('input',e=>{if(e.target.classList.contains('fin')){p().finance[scenario]=[...document.querySelectorAll('.fin')].map(x=>x.value);showCalc();}});
+$('detail').addEventListener('submit',e=>{
+ if(e.target.id!=='launchForm')return;e.preventDefault();
+ const f=new FormData(e.target);
+ if(ready()&&p().decision==='Go'&&!p().date&&f.get('proof').trim()){p().date=f.get('date');p().proof=f.get('proof').trim();update('บันทึกการเปิดขายวันที่ '+p().date);}
+});
+render();
+</script>
+</html>
+
